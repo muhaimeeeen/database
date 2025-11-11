@@ -13,6 +13,7 @@ $stats = [
 ];
 
 $featuredTransactions = getFeaturedTransactions(6);
+$popularSearches = getPopularSearches(3); // Fetch popular searches
 ?>
 
 <?php include '../includes/header.php'; ?>
@@ -24,10 +25,23 @@ $featuredTransactions = getFeaturedTransactions(6);
             <p class="lead mb-4">Explore comprehensive HDB resale transaction data and market insights</p>
             
             <div class="search-box bg-white p-4 rounded shadow">
-                <form action="search.php" method="GET" class="row g-3">
-                    <div class="col-md-8">
-                        <input type="text" class="form-control form-control-lg" name="search" 
+                <form action="search.php" method="GET" class="row g-3" id="main-search-form">
+                    <div class="col-md-8 position-relative">
+                        <input type="text" class="form-control form-control-lg" name="search" id="main-search-input"
                                placeholder="Search by town, street name, or block number...">
+                        
+                        <?php if (!empty($popularSearches)): ?>
+                        <div id="search-history" class="list-group mt-1" style="display: none; position: absolute; z-index: 1000; width: 100%; text-align: left;">
+                            <span class="list-group-item list-group-item-light"><strong>Popular Searches</strong></span>
+                            <?php foreach ($popularSearches as $search): ?>
+                                <a href="search.php?search=<?php echo urlencode($search['_id']); ?>" class="list-group-item list-group-item-action">
+                                    <i class="fas fa-history me-2 text-muted"></i>
+                                    <?php echo htmlspecialchars($search['_id']); ?>
+
+                                </a>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endif; ?>
                     </div>
                     <div class="col-md-4">
                         <button type="submit" class="btn btn-primary btn-lg w-100">
@@ -184,5 +198,26 @@ $featuredTransactions = getFeaturedTransactions(6);
         </div>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('main-search-input');
+    const searchHistory = document.getElementById('search-history');
+
+    if (searchInput && searchHistory) {
+        // Show history on focus
+        searchInput.addEventListener('focus', function() {
+            searchHistory.style.display = 'block';
+        });
+
+        // Hide history when clicking outside
+        document.addEventListener('click', function(event) {
+            if (!searchInput.contains(event.target) && !searchHistory.contains(event.target)) {
+                searchHistory.style.display = 'none';
+            }
+        });
+    }
+});
+</script>
 
 <?php include '../includes/footer.php'; ?>

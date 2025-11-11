@@ -24,6 +24,40 @@ if ($town2_id) {
     $town2_data = getTownComparisonData($town2_id); // This function is in functions.php
 }
 
+// --- NEW: Prepare data for Price Trend Chart ---
+$chart_data = null;
+if ($town1_data && $town2_data) {
+    $trend_raw_data = getPriceTrendsByTown([$town1_id, $town2_id]);
+    
+    $labels = array_unique(array_column($trend_raw_data, 'year'));
+    sort($labels);
+
+    $dataset1 = array_fill_keys($labels, null);
+    $dataset2 = array_fill_keys($labels, null);
+
+    foreach ($trend_raw_data as $row) {
+        if ($row['town_name'] == $town1_data['town_name']) {
+            $dataset1[$row['year']] = $row['avg_price'];
+        } elseif ($row['town_name'] == $town2_data['town_name']) {
+            $dataset2[$row['year']] = $row['avg_price'];
+        }
+    }
+
+    $chart_data = [
+        'labels' => array_values($labels),
+        'datasets' => [
+            [
+                'label' => htmlspecialchars($town1_data['town_name']),
+                'data' => array_values($dataset1),
+            ],
+            [
+                'label' => htmlspecialchars($town2_data['town_name']),
+                'data' => array_values($dataset2),
+            ]
+        ]
+    ];
+}
+
 include '../includes/header.php'; 
 ?>
 
@@ -33,6 +67,8 @@ include '../includes/header.php';
         <p class="lead">Compare HDB resale data side-by-side.</p>
     </div>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
 <div class="container my-5">
     
@@ -75,46 +111,70 @@ include '../includes/header.php';
     </div>
 
     <?php if ($town1_data && $town2_data): // Only show table if both towns are selected ?>
-    <div class="card shadow-sm">
-        <div class="card-header">
-            <h4>Comparison: <?php echo htmlspecialchars($town1_data['town_name']); ?> vs. <?php echo htmlspecialchars($town2_data['town_name']); ?></h4>
+    <div class="row g-4">
+        <!-- Price Trend Chart -->
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0"><i class="fas fa-chart-line"></i> Price Trend Comparison (2000-Present)</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="priceTrendChart"></canvas>
+                </div>
+            </div>
         </div>
-        <div class="card-body p-0">
-            <table class="table table-striped table-hover mb-0">
-                <thead class="table-primary">
-                    <tr>
-                        <th style="width: 30%;">Metric</th>
-                        <th style="width: 35%;"><?php echo htmlspecialchars($town1_data['town_name']); ?></th>
-                        <th style="width: 35%;"><?php echo htmlspecialchars($town2_data['town_name']); ?></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td><strong>Average Price</strong></td>
-                        <td><?php echo formatPrice($town1_data['stats']['avg_price']); ?></td>
-                        <td><?php echo formatPrice($town2_data['stats']['avg_price']); ?></td>
-                    </tr>
-                    <tr>
-                        <td><strong>Price Range (Min)</strong></td>
-                        <td><?php echo formatPrice($town1_data['stats']['min_price']); ?></td>
-                        <td><?php echo formatPrice($town2_data['stats']['min_price']); ?></td>
-                    </tr>
-                    <tr>
-                        <td><strong>Price Range (Max)</strong></td>
-                        <td><?php echo formatPrice($town1_data['stats']['max_price']); ?></td>
-                        <td><?php echo formatPrice($town2_data['stats']['max_price']); ?></td>
-                    </tr>
-                    <tr>
-                        <td><strong>Flat Types Available</strong></td>
-                        <td>
-                            <?php echo implode(', ', $town1_data['flat_types']); ?>
-                        </td>
-                        <td>
-                            <?php echo implode(', ', $town2_data['flat_types']); ?>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+
+        <!-- Comparison Table -->
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <h4>Key Metrics: <?php echo htmlspecialchars($town1_data['town_name']); ?> vs. <?php echo htmlspecialchars($town2_data['town_name']); ?></h4>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 25%;">Metric</th>
+                                    <th style="width: 37.5%;"><?php echo htmlspecialchars($town1_data['town_name']); ?></th>
+                                    <th style="width: 37.5%;"><?php echo htmlspecialchars($town2_data['town_name']); ?></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong><i class="fas fa-dollar-sign text-muted me-2"></i>Average Price</strong></td>
+                                    <td><?php echo formatPrice($town1_data['stats']['avg_price']); ?></td>
+                                    <td><?php echo formatPrice($town2_data['stats']['avg_price']); ?></td>
+                                </tr>
+                                <tr class="table-info">
+                                    <td><strong><i class="fas fa-tag text-muted me-2"></i>Average Price / sqm</strong></td>
+                                    <td><strong><?php echo formatPrice($town1_data['stats']['avg_psm']); ?></strong></td>
+                                    <td><strong><?php echo formatPrice($town2_data['stats']['avg_psm']); ?></strong></td>
+                                </tr>
+                                <tr>
+                                    <td><strong><i class="fas fa-arrows-alt-v text-muted me-2"></i>Price Range</strong></td>
+                                    <td><?php echo formatPrice($town1_data['stats']['min_price']); ?> - <?php echo formatPrice($town1_data['stats']['max_price']); ?></td>
+                                    <td><?php echo formatPrice($town2_data['stats']['min_price']); ?> - <?php echo formatPrice($town2_data['stats']['max_price']); ?></td>
+                                </tr>
+                                <tr>
+                                    <td><strong><i class="fas fa-exchange-alt text-muted me-2"></i>Total Transactions</strong></td>
+                                    <td><?php echo formatNumber($town1_data['stats']['total_transactions']); ?></td>
+                                    <td><?php echo formatNumber($town2_data['stats']['total_transactions']); ?></td>
+                                </tr>
+                                <tr>
+                                    <td><strong><i class="fas fa-home text-muted me-2"></i>Flat Types Available</strong></td>
+                                    <td>
+                                        <?php echo implode(', ', $town1_data['flat_types']); ?>
+                                    </td>
+                                    <td>
+                                        <?php echo implode(', ', $town2_data['flat_types']); ?>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
     
@@ -123,6 +183,56 @@ include '../includes/header.php';
         Please select a second town to start the comparison.
     </div>
     
+    <?php endif; ?>
+
+    <?php if ($chart_data): ?>
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const ctx = document.getElementById('priceTrendChart').getContext('2d');
+        const chartData = <?php echo json_encode($chart_data); ?>;
+
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: chartData.labels,
+                datasets: [
+                    {
+                        label: chartData.datasets[0].label,
+                        data: chartData.datasets[0].data,
+                        borderColor: 'rgba(0, 123, 255, 1)',
+                        backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    },
+                    {
+                        label: chartData.datasets[1].label,
+                        data: chartData.datasets[1].data,
+                        borderColor: 'rgba(25, 135, 84, 1)',
+                        backgroundColor: 'rgba(25, 135, 84, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        ticks: {
+                            callback: function(value) {
+                                return '$' + (value / 1000) + 'K';
+                            }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Average Resale Price'
+                        }
+                    }
+                }
+            }
+        });
+    });
+    </script>
     <?php endif; ?>
 
 </div>

@@ -6,11 +6,16 @@ $page_title = 'Search Results';
 
 $filters = [];
 if (isset($_GET['search']) && !empty($_GET['search'])) {
-    $filters['search'] = $_GET['search'];
+    $filters['search'] = trim($_GET['search']);
 }
 if (isset($_GET['sort'])) {
     $filters['sort'] = $_GET['sort'];
     $filters['order'] = $_GET['order'] ?? 'desc';
+}
+
+// Log the search query only if a non-empty search term is provided.
+if (!empty($filters['search'])) {
+    logSearchQuery($filters);
 }
 
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
@@ -18,6 +23,8 @@ $limit = 20;
 
 $transactions = searchTransactions($filters, $page, $limit);
 $search_term = $filters['search'] ?? '';
+
+$popularSearches = getPopularSearches(5);
 
 // Fetch total number of results to calculate total pages
 $totalResults = count(searchTransactions($filters, 1, PHP_INT_MAX));
@@ -65,6 +72,17 @@ $totalPages = ceil($totalResults / $limit);
                 </div>
             </form>
         </div>
+    </div>
+
+    <div class="mb-4">
+        <?php if (!empty($popularSearches)): ?>
+            <strong>Popular Searches:</strong>
+            <?php foreach ($popularSearches as $pop_search): ?>
+                <a href="search.php?search=<?php echo urlencode($pop_search['_id']); ?>" class="badge bg-secondary text-decoration-none">
+                    <?php echo htmlspecialchars($pop_search['_id']); ?>
+                </a>
+            <?php endforeach; ?>
+        <?php endif; ?>
     </div>
 
     <div class="d-flex justify-content-between align-items-center mb-4">

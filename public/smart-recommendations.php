@@ -29,15 +29,13 @@ $totalTownsFound = 0;
 if (!empty($recommendations)) {
     $totalTownsFound = count($recommendations);
 
-    // Sort by psm ASC to find best value town
-    $valueSort = $recommendations;
-    usort($valueSort, fn($a, $b) => $a['avg_psm'] <=> $b['avg_psm']);
-    $bestValueTown = $valueSort[0]['town_name'];
+    // ** MODIFICATION 2 **
+    // More efficient way to get key insights by querying the DB for the top 1
+    $bestValueTownData = getAdvancedRecommendations($maxPrice, $flatTypeId, $minSqm, 'value', 1);
+    $bestValueTown = $bestValueTownData[0]['town_name'] ?? 'N/A';
     
-    // Sort by units DESC to find most units town
-    $unitsSort = $recommendations;
-    usort($unitsSort, fn($a, $b) => $b['available_units'] <=> $a['available_units']);
-    $mostUnitsTown = $unitsSort[0]['town_name'];
+    $mostUnitsTownData = getAdvancedRecommendations($maxPrice, $flatTypeId, $minSqm, 'units', 1);
+    $mostUnitsTown = $mostUnitsTownData[0]['town_name'] ?? 'N/A';
 
     // For the chart, let's only show the top 10 from the sorted list to keep it readable
     $chartRecommendations = array_slice($recommendations, 0, 10);

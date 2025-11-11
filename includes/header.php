@@ -35,6 +35,8 @@
                             <li><a class="dropdown-item" href="price-trends.php">Price Visualization</a></li>
                             <li><a class="dropdown-item" href="affordability-calculator.php">Calculator</a></li>
                             <li><a class="dropdown-item" href="smart-recommendations.php">Smart Recommendations</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item" href="tech-report.php">SQL vs NoSQL Report</a></li>
                         </ul>
                     </li>
                     <li class="nav-item">

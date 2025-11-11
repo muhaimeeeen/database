@@ -13,6 +13,11 @@ if (isset($_GET['num_rooms'])) $filters['num_rooms'] = $_GET['num_rooms'];
 if (isset($_GET['sort'])) $filters['sort'] = $_GET['sort'];
 if (isset($_GET['order'])) $filters['order'] = $_GET['order'];
 
+// Log the search query if filters are present
+if (!empty($filters)) {
+    logSearchQuery($filters);
+}
+
 $page = $_GET['page'] ?? 1;
 $limit = 20;
 $transactions = searchTransactions($filters, $page, $limit);

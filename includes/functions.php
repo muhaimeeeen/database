@@ -1,12 +1,24 @@
 <?php
 /**
  * Helper Functions
+ *
+ * This file includes a mix of utility functions and data-access functions.
  */
 
 require_once __DIR__ . '/../vendor/autoload.php';
 use MongoDB\Client;
 
-
+/**
+ * Gets a shared MongoDB client instance (Singleton pattern).
+ * @return Client
+ */
+function getMongoClient() {
+    static $client = null;
+    if ($client === null) {
+        $client = new Client("mongodb://admin:123@localhost:27017/?authSource=admin");
+    }
+    return $client;
+}
 // NOTE: db-config.php is no longer required here.
 // The page itself (e.g., compare.php, properties.php) will include it.
 
@@ -49,9 +61,8 @@ function getPropertyStatusBadge($status) {
 
 function saveInquiry($inquiry_data) {
     try {
-        // Connect to MongoDB
-        $client = new Client("mongodb://admin:123@localhost:27017/?authSource=admin");
-
+        // Use the shared client
+        $client = getMongoClient();
         $collection = $client->messages->contacts;
 
         // Add timestamp
@@ -69,10 +80,8 @@ function saveInquiry($inquiry_data) {
 
 function saveReview($review_data) {
     try {
-        // Connect to MongoDB (same credentials as saveInquiry)
-        $client = new Client("mongodb://admin:123@localhost:27017/?authSource=admin");
-
-        // Select the database 'messages' and a *new* collection 'reviews'
+        // Use the shared client
+        $client = getMongoClient();
         $collection = $client->messages->reviews;
 
         // Add timestamp
@@ -94,10 +103,8 @@ function saveReview($review_data) {
  */
 function getReviewsByTown($town_name) {
     try {
-        // Connect to MongoDB
-        $client = new Client("mongodb://admin:123@localhost:27017/?authSource=admin");
-        
-        // Select the reviews collection
+        // Use the shared client
+        $client = getMongoClient();
         $collection = $client->messages->reviews;
 
         // Find all reviews matching the town name
@@ -128,9 +135,11 @@ function getTownComparisonData($town_id) {
     $data = [
         'town_name' => '',
         'stats' => [
+            'total_transactions' => 0,
             'avg_price' => 0,
             'min_price' => 0,
-            'max_price' => 0
+            'max_price' => 0,
+            'avg_psm' => 0
         ],
         'flat_types' => []
     ];
@@ -147,18 +156,22 @@ function getTownComparisonData($town_id) {
         // 2. Get Price Stats (Avg, Min, Max)
         $stmt_stats = $pdo->prepare("
             SELECT 
+                COUNT(*) as total_transactions,
                 AVG(resale_price) as avg_price,
                 MIN(resale_price) as min_price,
-                MAX(resale_price) as max_price
+                MAX(resale_price) as max_price,
+                AVG(resale_price / floor_area_sqm) as avg_psm
             FROM resaletransaction 
             WHERE town_id = ?
         ");
         $stmt_stats->execute([$town_id]);
         $stats = $stmt_stats->fetch();
         if ($stats) {
+            $data['stats']['total_transactions'] = $stats['total_transactions'];
             $data['stats']['avg_price'] = $stats['avg_price'];
             $data['stats']['min_price'] = $stats['min_price'];
             $data['stats']['max_price'] = $stats['max_price'];
+            $data['stats']['avg_psm'] = $stats['avg_psm'];
         }
 
         // 3. Get distinct flat types available in that town
@@ -211,6 +224,112 @@ if (!function_exists('getTransactionsByFlatType')) {
             error_log("getTransactionsByFlatType Error: " . $e->getMessage());
             return []; // Return empty array on failure
         }
+    }
+}
+
+/**
+ * Logs a user's search query and filters into MongoDB.
+ */
+function logSearchQuery($filters) {
+    // Sanitize the search term and ensure it's not just whitespace.
+    $searchTerm = isset($filters['search']) ? trim($filters['search']) : null;
+
+    // Only log if the search term is not empty after trimming.
+    if (empty($searchTerm)) {
+        return false;
+    }
+
+    $mongoSuccess = false;
+    $mysqlSuccess = false;
+
+    // --- Log to MongoDB (NoSQL) ---
+    try {
+        $client = getMongoClient();
+        $collection = $client->hdb->searches;
+
+        $search_log = [
+            'search_term' => $searchTerm,
+            'filters' => $filters,
+            'timestamp' => new MongoDB\BSON\UTCDateTime(),
+        ];
+
+        $collection->insertOne($search_log);
+        $mongoSuccess = true;
+    } catch (Exception $e) {
+        error_log("MongoDB Error (logSearchQuery): " . $e->getMessage());
+    }
+
+    // --- Log to MySQL (SQL) ---
+    try {
+        global $pdo;
+        if (isset($pdo)) {
+            $sql = "INSERT INTO search_logs (search_term) VALUES (?)";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$searchTerm]);
+            $mysqlSuccess = true;
+        }
+    } catch (PDOException $e) {
+        error_log("MySQL Error (logSearchQuery): " . $e->getMessage());
+    }
+
+    return $mongoSuccess || $mysqlSuccess; // Return true if at least one log succeeded
+}
+
+/**
+ * Fetches the most popular search terms from MongoDB.
+ */
+function getPopularSearches($limit = 5) {
+    try {
+        $client = getMongoClient();
+        $collection = $client->hdb->searches;
+
+        $pipeline = [
+            // Stage 1: Filter out documents where search_term is null or an empty string
+            ['$match' => ['search_term' => ['$ne' => null, '$ne' => '']]],
+            // Stage 2: Group by search term and count occurrences
+            ['$group' => [
+                '_id' => ['$trim' => ['input' => '$search_term']], // Trim whitespace before grouping
+                'count' => ['$sum' => 1]
+            ]],
+            // Stage 3: Sort by count in descending order
+            ['$sort' => ['count' => -1]],
+            // Stage 4: Limit the number of results
+            ['$limit' => $limit]
+        ];
+
+        $cursor = $collection->aggregate($pipeline);
+        return $cursor->toArray();
+
+    } catch (Exception $e) {
+        error_log("MongoDB Error (getPopularSearches): " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Fetches the most popular search terms from MySQL.
+ * This is the SQL equivalent of the MongoDB aggregation.
+ */
+function getPopularSearchesMySQL($limit = 5) {
+    global $pdo;
+    try {
+        $limit = (int)$limit;
+        $sql = "
+            SELECT 
+                search_term AS _id, 
+                COUNT(search_term) AS count
+            FROM search_logs
+            WHERE search_term IS NOT NULL AND search_term != ''
+            GROUP BY search_term
+            ORDER BY count DESC
+            LIMIT ?
+        ";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$limit]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("MySQL Error (getPopularSearchesMySQL): " . $e->getMessage());
+        return [];
     }
 }
 ?>
