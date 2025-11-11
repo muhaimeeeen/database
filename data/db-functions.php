@@ -466,18 +466,17 @@ function getSmartRecommendations($maxPrice, $limit = 5) {
 }
 
 /**
- * Get advanced smart recommendations based on budget and flat type
- * - Uses resale_details view to get floor_area_sqm
- * - Calculates average price per square meter (avg_psm)
+ * Get advanced smart recommendations with more filters and sorting
+ * - Filters: maxPrice, flatTypeId, minSqm
+ * - Sorting: 'value' (psm), 'price', 'units'
+ * - Limit is now optional (null = all)
  */
-function getAdvancedRecommendations($maxPrice, $flatTypeId = null, $limit = 5) {
+function getAdvancedRecommendations($maxPrice, $flatTypeId = null, $minSqm = null, $sortBy = 'value', $limit = null) {
     global $pdo;
     try {
-        $limit = (int)$limit;
         $params = [];
 
-        // Base query from the resale_details view, which has all joined data
-        // We use this view because it contains floor_area_sqm
+        // Base query
         $sql = "
             SELECT 
                 town_name,
@@ -492,24 +491,52 @@ function getAdvancedRecommendations($maxPrice, $flatTypeId = null, $limit = 5) {
         ";
         $params[] = $maxPrice;
 
-        // Add flat type filter if provided
+        // Add flat type filter
         if (!empty($flatTypeId)) {
             $sql .= " AND flat_type_id = ?";
             $params[] = $flatTypeId;
         }
 
+        // Add minimum size filter
+        if (!empty($minSqm)) {
+            $sql .= " AND floor_area_sqm >= ?";
+            $params[] = (int)$minSqm;
+        }
+
         $sql .= "
             GROUP BY town_name, town_id
             HAVING available_units >= 5
-            ORDER BY available_units DESC, avg_psm ASC
-            LIMIT $limit
         ";
+
+        // Add dynamic sorting
+        switch ($sortBy) {
+            case 'price':
+                // Lowest average price
+                $sql .= " ORDER BY avg_price ASC, available_units DESC";
+                break;
+            case 'units':
+                // Most available units
+                $sql .= " ORDER BY available_units DESC, avg_psm ASC";
+                break;
+            case 'value':
+            default:
+                // Best value (lowest price per sqm)
+                $sql .= " ORDER BY avg_psm ASC, available_units DESC";
+                break;
+        }
+        
+        // ** MODIFICATION **
+        // Only add a LIMIT clause if $limit is provided
+        if (!empty($limit)) {
+            $limit = (int)$limit;
+            $sql .= " LIMIT $limit";
+        }
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll();
     } catch (PDOException $e) {
-        error_log("Error in getAdvancedRecommendations: " . $e->getMessage());
+        error_log("Error in getAdvancedRecommendations: ". $e->getMessage());
         return [];
     }
 }
