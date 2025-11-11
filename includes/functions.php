@@ -6,6 +6,10 @@
 require_once __DIR__ . '/../vendor/autoload.php';
 use MongoDB\Client;
 
+
+// NOTE: db-config.php is no longer required here.
+// The page itself (e.g., compare.php, properties.php) will include it.
+
 function formatPrice($price) {
     return '$' . number_format($price, 0);
 }
@@ -42,7 +46,6 @@ function getPropertyStatusBadge($status) {
     ];
     return $badges[$status] ?? '';
 }
-
 
 function saveInquiry($inquiry_data) {
     try {
@@ -112,11 +115,84 @@ function getReviewsByTown($town_name) {
     }
 }
 
-require_once 'db-config.php';
+
+// --- NEW FUNCTION FOR COMPARE.PHP ---
+
+/**
+ * Fetches all comparison data for a single town.
+ * This function is new and is needed by compare.php
+ */
+function getTownComparisonData($town_id) {
+    global $pdo; // From db-config.php
+    
+    $data = [
+        'town_name' => '',
+        'stats' => [
+            'avg_price' => 0,
+            'min_price' => 0,
+            'max_price' => 0
+        ],
+        'flat_types' => []
+    ];
+
+    try {
+        // 1. Get Town Name
+        $stmt_town = $pdo->prepare("SELECT town_name FROM town WHERE town_id = ?");
+        $stmt_town->execute([$town_id]);
+        $town = $stmt_town->fetch();
+        if ($town) {
+            $data['town_name'] = $town['town_name'];
+        }
+
+        // 2. Get Price Stats (Avg, Min, Max)
+        $stmt_stats = $pdo->prepare("
+            SELECT 
+                AVG(resale_price) as avg_price,
+                MIN(resale_price) as min_price,
+                MAX(resale_price) as max_price
+            FROM resaletransaction 
+            WHERE town_id = ?
+        ");
+        $stmt_stats->execute([$town_id]);
+        $stats = $stmt_stats->fetch();
+        if ($stats) {
+            $data['stats']['avg_price'] = $stats['avg_price'];
+            $data['stats']['min_price'] = $stats['min_price'];
+            $data['stats']['max_price'] = $stats['max_price'];
+        }
+
+        // 3. Get distinct flat types available in that town
+        $stmt_flats = $pdo->prepare("
+            SELECT DISTINCT f.flat_type 
+            FROM resaletransaction r
+            JOIN flattype f ON r.flat_type_id = f.flat_type_id
+            WHERE r.town_id = ?
+            ORDER BY f.flat_type ASC
+        ");
+        $stmt_flats->execute([$town_id]);
+        
+        // Fetches just the flat_type column into a simple array
+        $data['flat_types'] = $stmt_flats->fetchAll(PDO::FETCH_COLUMN, 0); 
+
+        return $data;
+
+    } catch (PDOException $e) {
+        error_log("getTownComparisonData Error: " . $e->getMessage());
+        return null; // Return null on error so the 'if' check in compare.php fails gracefully
+    }
+}
+
+
+// --- FIXED ORIGINAL FUNCTION ---
+
 
 if (!function_exists('getTransactionsByFlatType')) {
+    /**
+     * This was your original function.
+     * I updated it to use the $pdo variable from db-config.php instead of $conn.
+     */
     function getTransactionsByFlatType() {
-        global $conn;
+        global $pdo; // Use PDO connection
 
         $query = "
             SELECT f.flat_type, 
@@ -128,24 +204,13 @@ if (!function_exists('getTransactionsByFlatType')) {
             ORDER BY f.flat_type;
         ";
 
-        $result = mysqli_query($conn, $query);
-
-        if (!$result) {
-            die('Query Error: ' . mysqli_error($conn));
+        try {
+            $stmt = $pdo->query($query);
+            return $stmt->fetchAll(); // Fetch all results
+        } catch (PDOException $e) {
+            error_log("getTransactionsByFlatType Error: " . $e->getMessage());
+            return []; // Return empty array on failure
         }
-
-        $data = [];
-        while ($row = mysqli_fetch_assoc($result)) {
-            $data[] = $row;
-        }
-
-        return $data;
     }
 }
-
-
-
-
-
-
 ?>

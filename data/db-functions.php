@@ -314,4 +314,204 @@ function getFlatTypes() {
         return [];
     }
 }
+
+/**
+ * Get price trends by year for chart visualization
+ */
+function getPriceTrendsByYear($townId = null) {
+    global $pdo;
+    try {
+        $sql = "SELECT 
+                    YEAR(STR_TO_DATE(CONCAT(month, '-01'), '%Y-%m-%d')) as year,
+                    ROUND(AVG(resale_price), 0) as avg_price,
+                    COUNT(*) as transaction_count
+                FROM resaletransaction";
+        
+        if ($townId) {
+            $sql .= " WHERE town_id = ?";
+        }
+        
+        $sql .= " GROUP BY year
+                  HAVING year >= 2000
+                  ORDER BY year ASC";
+        
+        if ($townId) {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute([$townId]);
+        } else {
+            $stmt = $pdo->query($sql);
+        }
+        
+        return $stmt->fetchAll();
+    } catch (PDOException $e) {
+        error_log("Error in getPriceTrendsByYear: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Get price trends comparison for multiple towns
+ */
+function getPriceTrendsByTown($townIds = []) {
+    global $pdo;
+    try {
+        if (empty($townIds)) {
+            return [];
+        }
+        
+        $placeholders = str_repeat('?,', count($townIds) - 1) . '?';
+        
+        $sql = "SELECT 
+                    t.town_name,
+                    YEAR(STR_TO_DATE(CONCAT(r.month, '-01'), '%Y-%m-%d')) as year,
+                    ROUND(AVG(r.resale_price), 0) as avg_price
+                FROM resaletransaction r
+                JOIN town t ON r.town_id = t.town_id
+                WHERE r.town_id IN ($placeholders)
+                AND YEAR(STR_TO_DATE(CONCAT(r.month, '-01'), '%Y-%m-%d')) >= 2000
+                GROUP BY t.town_name, year
+                ORDER BY year ASC, t.town_name";
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($townIds);
+        
+        return $stmt->fetchAll();
+    } catch (PDOException $e) {
+        error_log("Error in getPriceTrendsByTown: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Get affordable properties based on budget
+ */
+function getAffordableProperties($maxPrice, $limit = 10) {
+    global $pdo;
+    try {
+        $stmt = $pdo->prepare("
+            SELECT * FROM resale_details 
+            WHERE resale_price <= ?
+            ORDER BY resale_price DESC
+            LIMIT ?
+        ");
+        $limit = (int)$limit;
+        $stmt->execute([$maxPrice, $limit]);
+        return $stmt->fetchAll();
+    } catch (PDOException $e) {
+        error_log("Error in getAffordableProperties: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Get recommended towns based on budget
+ */
+function getRecommendedTowns($maxPrice, $limit = 5) {
+    global $pdo;
+    try {
+        $limit = (int)$limit;
+        $sql = "
+            SELECT 
+                t.town_name,
+                COUNT(*) as available_units,
+                ROUND(AVG(r.resale_price), 0) as avg_price,
+                MIN(r.resale_price) as min_price,
+                MAX(r.resale_price) as max_price
+            FROM resaletransaction r
+            JOIN town t ON r.town_id = t.town_id
+            WHERE r.resale_price <= ?
+            GROUP BY t.town_name
+            HAVING available_units >= 10
+            ORDER BY available_units DESC, avg_price ASC
+            LIMIT $limit
+        ";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$maxPrice]);
+        return $stmt->fetchAll();
+    } catch (PDOException $e) {
+        error_log("Error in getRecommendedTowns: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Get smart recommendations based on user budget
+ */
+function getSmartRecommendations($maxPrice, $limit = 5) {
+    global $pdo;
+    try {
+        $limit = (int)$limit;
+        $sql = "
+            SELECT 
+                t.town_name,
+                COUNT(*) as available_units,
+                ROUND(AVG(r.resale_price), 0) as avg_price,
+                MIN(r.resale_price) as min_price,
+                MAX(r.resale_price) as max_price
+            FROM resaletransaction r
+            JOIN town t ON r.town_id = t.town_id
+            WHERE r.resale_price <= ?
+            GROUP BY t.town_name
+            HAVING available_units >= 5
+            ORDER BY available_units DESC, avg_price ASC
+            LIMIT $limit
+        ";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$maxPrice]);
+        return $stmt->fetchAll();
+    } catch (PDOException $e) {
+        error_log("Error in getSmartRecommendations: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * Get advanced smart recommendations based on budget and flat type
+ * - Uses resale_details view to get floor_area_sqm
+ * - Calculates average price per square meter (avg_psm)
+ */
+function getAdvancedRecommendations($maxPrice, $flatTypeId = null, $limit = 5) {
+    global $pdo;
+    try {
+        $limit = (int)$limit;
+        $params = [];
+
+        // Base query from the resale_details view, which has all joined data
+        // We use this view because it contains floor_area_sqm
+        $sql = "
+            SELECT 
+                town_name,
+                town_id,
+                COUNT(*) as available_units,
+                ROUND(AVG(resale_price), 0) as avg_price,
+                MIN(resale_price) as min_price,
+                MAX(resale_price) as max_price,
+                ROUND(AVG(resale_price / floor_area_sqm), 0) as avg_psm
+            FROM resale_details
+            WHERE resale_price <= ?
+        ";
+        $params[] = $maxPrice;
+
+        // Add flat type filter if provided
+        if (!empty($flatTypeId)) {
+            $sql .= " AND flat_type_id = ?";
+            $params[] = $flatTypeId;
+        }
+
+        $sql .= "
+            GROUP BY town_name, town_id
+            HAVING available_units >= 5
+            ORDER BY available_units DESC, avg_psm ASC
+            LIMIT $limit
+        ";
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    } catch (PDOException $e) {
+        error_log("Error in getAdvancedRecommendations: " . $e->getMessage());
+        return [];
+    }
+}
+
 ?>

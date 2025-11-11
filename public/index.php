@@ -8,8 +8,8 @@ $page_title = 'HDB Analytics Dashboard';
 $stats = [
     'total_transactions' => 968319,
     'avg_price' => 493821,
-    'min_price' => 52500,
-    'max_price' => 157000
+    'min_price' => 5000,
+    'max_price' => 1658888
 ];
 
 $featuredTransactions = getFeaturedTransactions(6);

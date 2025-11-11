@@ -26,6 +26,17 @@
                     <li class="nav-item">
                         <a class="nav-link <?php echo isActive('properties.php'); ?>" href="properties.php">Resale Transactions</a>
                     </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdownTools" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            Tools
+                        </a>
+                        <ul class="dropdown-menu" aria-labelledby="navbarDropdownTools">
+                            <li><a class="dropdown-item" href="compare.php">Town Comparison</a></li>
+                            <li><a class="dropdown-item" href="price-trends.php">Price Visualization</a></li>
+                            <li><a class="dropdown-item" href="affordability-calculator.php">Calculator</a></li>
+                            <li><a class="dropdown-item" href="smart-recommendations.php">Smart Recommendations</a></li>
+                        </ul>
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link <?php echo isActive('about.php'); ?>" href="about.php">About Us</a>
                     </li>

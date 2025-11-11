@@ -1,11 +1,13 @@
 <?php
+// Include db-config.php first to load the connection AND db-functions.php
 require_once '../includes/db-config.php';
+// Then include functions.php for all other helpers
 require_once '../includes/functions.php';
 
 $page_title = 'Town Comparison Tool';
 
 // Get all towns for the dropdown menus
-$all_towns = getAllTowns();
+$all_towns = getTowns(); // <-- USE THE EXISTING FUNCTION 'getTowns()'
 
 // Check which towns are selected
 $town1_id = $_GET['town1'] ?? null;
@@ -16,10 +18,10 @@ $town2_data = null;
 
 // If towns are selected, fetch their data
 if ($town1_id) {
-    $town1_data = getTownComparisonData($town1_id);
+    $town1_data = getTownComparisonData($town1_id); // This function is in functions.php
 }
 if ($town2_id) {
-    $town2_data = getTownComparisonData($town2_id);
+    $town2_data = getTownComparisonData($town2_id); // This function is in functions.php
 }
 
 include '../includes/header.php'; 

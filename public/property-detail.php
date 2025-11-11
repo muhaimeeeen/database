@@ -50,7 +50,7 @@ $page_title = 'Block ' . $transaction['block'] . ' ' . $transaction['street_name
                         <div class="col-md-3 col-6 mb-3">
                             <div class="p-3 bg-light rounded">
                                 <i class="fas fa-bed fa-2x text-primary mb-2"></i>
-                                <h5><?php echo $transaction['num_rooms']; ?></h5>
+                                <h5><?php echo isset($transaction['num_rooms']) ? htmlspecialchars($transaction['num_rooms']) : 'N/A'; ?></h5>
                                 <small class="text-muted">Rooms</small>
                             </div>
                         </div>
