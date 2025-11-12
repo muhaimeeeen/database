@@ -332,4 +332,20 @@ function getPopularSearchesMySQL($limit = 5) {
         return [];
     }
 }
+function updateReview($review_id, $updated_data) {
+    try {
+        $client = getMongoClient();
+        $collection = $client->messages->reviews;
+        
+        $updateResult = $collection->updateOne(
+            ['_id' => new MongoDB\BSON\ObjectId($review_id)],
+            ['$set' => $updated_data]
+        );
+        
+        return $updateResult->getModifiedCount() === 1;
+    } catch (Exception $e) {
+        error_log("MongoDB Error: " . $e->getMessage());
+        return false;
+    }
+}
 ?>

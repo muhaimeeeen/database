@@ -8,6 +8,10 @@ $filters = [];
 if (isset($_GET['search']) && !empty($_GET['search'])) {
     $filters['search'] = trim($_GET['search']);
 }
+// Also handle town parameter from smart recommendations
+if (isset($_GET['town']) && !empty($_GET['town'])) {
+    $filters['search'] = trim($_GET['town']);
+}
 if (isset($_GET['sort'])) {
     $filters['sort'] = $_GET['sort'];
     $filters['order'] = $_GET['order'] ?? 'desc';
@@ -21,14 +25,26 @@ if (!empty($filters['search'])) {
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $limit = 20;
 
-$transactions = searchTransactions($filters, $page, $limit);
-$search_term = $filters['search'] ?? '';
+// Debug: Log the filters being passed
+error_log("Search filters: " . print_r($filters, true));
 
-$popularSearches = getPopularSearches(5);
-
-// Fetch total number of results to calculate total pages
-$totalResults = count(searchTransactions($filters, 1, PHP_INT_MAX));
-$totalPages = ceil($totalResults / $limit);
+try {
+    $transactions = searchTransactions($filters, $page, $limit);
+    $search_term = $filters['search'] ?? '';
+    
+    $popularSearches = getPopularSearches(5);
+    
+    // Fetch total number of results to calculate total pages
+    $totalResults = count(searchTransactions($filters, 1, PHP_INT_MAX));
+    $totalPages = ceil($totalResults / $limit);
+} catch (Exception $e) {
+    error_log("Search error: " . $e->getMessage());
+    $transactions = [];
+    $search_term = '';
+    $popularSearches = [];
+    $totalResults = 0;
+    $totalPages = 0;
+}
 ?>
 
 <?php include '../includes/header.php'; ?>

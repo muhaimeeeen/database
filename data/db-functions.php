@@ -541,4 +541,135 @@ function getAdvancedRecommendations($maxPrice, $flatTypeId = null, $minSqm = nul
     }
 }
 
+
+/**
+ * ------------------------------------------------------------------
+ * ADMIN CRUD OPERATIONS
+ * ------------------------------------------------------------------
+ */
+
+/**
+ * Add a new resale transaction to the database
+ * @param array $data Associative array of transaction data
+ * @return int|false The new record's ID on success, false on failure
+ */
+function addTransaction($data) {
+    global $pdo;
+    try {
+        $sql = "INSERT INTO resaletransaction
+                (town_id, flat_type_id, block, street_name, storey_range,
+                 floor_area_sqm, flat_model, lease_commence_year,
+                 remaining_lease, resale_price, month)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            $data['town_id'], $data['flat_type_id'], $data['block'],
+            $data['street_name'], $data['storey_range'], $data['floor_area_sqm'],
+            $data['flat_model'], $data['lease_commence_year'],
+            $data['remaining_lease'], $data['resale_price'], $data['month']
+        ]);
+        
+        return $pdo->lastInsertId();
+    } catch (PDOException $e) {
+        error_log("Error in addTransaction: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Update an existing resale transaction
+ * @param int $id The resale_id of the transaction to update
+ * @param array $data Associative array of new data
+ * @return bool True on success, false on failure
+ */
+function updateTransaction($id, $data) {
+    global $pdo;
+    try {
+        $sql = "UPDATE resaletransaction SET
+                town_id=?, flat_type_id=?, block=?, street_name=?,
+                storey_range=?, floor_area_sqm=?, flat_model=?,
+                lease_commence_year=?, remaining_lease=?,
+                resale_price=?, month=?
+                WHERE resale_id=?";
+        
+        $stmt = $pdo->prepare($sql);
+        return $stmt->execute([
+            $data['town_id'], $data['flat_type_id'], $data['block'],
+            $data['street_name'], $data['storey_range'], $data['floor_area_sqm'],
+            $data['flat_model'], $data['lease_commence_year'],
+            $data['remaining_lease'], $data['resale_price'], $data['month'], $id
+        ]);
+    } catch (PDOException $e) {
+        error_log("Error in updateTransaction: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Delete a resale transaction from the database
+ * @param int $id The resale_id of the transaction to delete
+ * @return bool True on success, false on failure
+ */
+function deleteTransaction($id) {
+    global $pdo;
+    try {
+        $sql = "DELETE FROM resaletransaction WHERE resale_id = ?";
+        $stmt = $pdo->prepare($sql);
+        return $stmt->execute([$id]);
+    } catch (PDOException $e) {
+        error_log("Error in deleteTransaction: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Call stored procedure to get town statistics
+ */
+function getTownStatistics($town_id) {
+    global $pdo;
+    try {
+        $stmt = $pdo->prepare("CALL GetTownStatistics(?)");
+        $stmt->execute([$town_id]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("Error calling stored procedure: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * Get transactions that are above the average price for their town
+ * Uses nested queries to compare each transaction against town average
+ */
+function getTransactionsAboveTownAverage() {
+    global $pdo;
+    try {
+        $sql = "
+            SELECT
+                r.resale_id,
+                t.town_name,
+                r.resale_price,
+                (SELECT ROUND(AVG(resale_price)) FROM resaletransaction WHERE town_id = r.town_id) AS town_average_price
+            FROM
+                resaletransaction r
+            JOIN
+                town t ON r.town_id = t.town_id
+            WHERE
+                r.resale_price > (SELECT AVG(resale_price) FROM resaletransaction WHERE town_id = r.town_id)
+            ORDER BY
+                t.town_name, r.resale_price DESC
+            LIMIT 100;
+        ";
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("Error in nested query: " . $e->getMessage());
+        return false;
+    }
+}
 ?>
+
+

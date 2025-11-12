@@ -46,8 +46,22 @@
                         <a class="nav-link <?php echo isActive('contact.php'); ?>" href="contact.php">Contact</a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="admin/index.php"><i class="fas fa-lock"></i> Admin</a>
+                        <a class="nav-link" href="admin/index.php" onclick="return checkAdminPassword();"><i class="fas fa-lock"></i> Admin</a>
                     </li>
+                    
+                    <script>
+                    function checkAdminPassword() {
+                        // Create a custom prompt with password field
+                        const password = prompt('Enter Password (123):', '');
+                        if (password === '123') {
+                            return true; // Allow navigation
+                        } else if (password !== null) {
+                            alert('Incorrect password. Please try again.');
+                            return false; // Prevent navigation
+                        }
+                        return false; // Prevent navigation if cancelled
+                    }
+                    </script>
                     <?php else: ?>
                     <li class="nav-item">
                         <a class="nav-link <?php echo isActive('index.php'); ?>" href="index.php">Dashboard</a>

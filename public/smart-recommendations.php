@@ -163,14 +163,14 @@ if (!empty($recommendations)) {
                             <td>
                                 <?php
                                     $search_params = [
-                                        'town_id' => $town['town_id'],
+                                        'town' => $town['town_name'], // Pass town name, not ID
                                         'max_price' => $maxPrice,
                                         'flat_type_id' => $flatTypeId,
-                                        'min_sqm' => $minSqm 
+                                        'min_sqm' => $minSqm
                                     ];
                                     $search_query = http_build_query(array_filter($search_params));
                                 ?>
-                                <a href="search.php?<?php echo $search_query; ?>" 
+                                <a href="search.php?<?php echo $search_query; ?>"
                                    class="btn btn-sm btn-outline-primary">View Properties</a>
                             </td>
                         </tr>

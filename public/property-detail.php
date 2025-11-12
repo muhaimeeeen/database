@@ -231,8 +231,12 @@ $page_title = 'Block ' . $transaction['block'] . ' ' . $transaction['street_name
                         </div>
                         <?php endif; ?>
                         <div class="mt-2">
-                        <a href="delete-review.php?id=<?php echo $review['_id']; ?>&town=<?php echo urlencode($current_town); ?>" 
-                           class="btn btn-outline-danger btn-sm" 
+                        <a href="edit-review.php?id=<?php echo $review['_id']; ?>&town=<?php echo urlencode($current_town); ?>&transaction_id=<?php echo $transaction_id; ?>"
+                           class="btn btn-outline-primary btn-sm me-2">
+                            <i class="fas fa-edit"></i> Edit
+                        </a>
+                        <a href="delete-review.php?id=<?php echo $review['_id']; ?>&town=<?php echo urlencode($current_town); ?>"
+                           class="btn btn-outline-danger btn-sm"
                            onclick="return confirm('Are you sure you want to delete this review?');">
                             <i class="fas fa-trash"></i> Delete
                         </a>
